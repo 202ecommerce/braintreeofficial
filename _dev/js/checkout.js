@@ -44,7 +44,9 @@ export const onPaymentOptionsReady = (callback) => {
 
 // Let the customer submit the payment again after an error
 export const unlockCheckout = () => {
-  $('#payment-confirmation button').prop('disabled', false);
+  $('#payment-confirmation button').prop('disabled', false).removeClass('disabled');
+  // PrestaShop flags the submitted forms and cancels their next submits
+  $('.js-payment-option-form form').data('disabled', false);
 
   if (isOnePageCheckout()) {
     // The one page checkout stays locked once a payment form is submitted
