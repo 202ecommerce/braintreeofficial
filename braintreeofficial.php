@@ -1292,6 +1292,7 @@ class BraintreeOfficial extends PaymentModule
         $embeddedOption = new PaymentOption();
         $embeddedOption->setCallToActionText($this->l('Pay with card'))
             ->setLogo(Media::getMediaPath(_PS_MODULE_DIR_ . $this->name . '/views/img/mini-cards.png'))
+            ->setModuleName($this->name)
             ->setAdditionalInformation($this->generateFormBt())
             ->setAction('javascript:BraintreeSubmitPayment();');
         $payments_options[] = $embeddedOption;
@@ -1312,6 +1313,7 @@ class BraintreeOfficial extends PaymentModule
             'baseDir' => $this->context->link->getBaseLink($this->context->shop->id, true),
             'path' => $this->_path,
             'bt_method' => BRAINTREE_PAYPAL_PAYMENT,
+            'paypal_amount' => $this->context->cart->getOrderTotal(),
             'active_vaulting' => Configuration::get('BRAINTREEOFFICIAL_VAULTING'),
             'show_paypal_benefits' => Configuration::get('BRAINTREEOFFICIAL_SHOW_PAYPAL_BENEFITS'),
             'isSandbox' => $this->methodBraintreeOfficial->isSandbox(),

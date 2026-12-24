@@ -24,13 +24,11 @@
  */
 
 import {selectOption} from './functions.js';
+import {onPaymentOptionsReady, unlockCheckout} from './checkout.js';
 import Tether from "tether";
 window.Tether = Tether;
 
 $(document).ready(() => {
-  if ($('#checkout-payment-step').hasClass('js-current-step')) {
-    initPaypalBraintree('checkout');
-  }
   function addMask() {
     $('[data-braintree-button]').removeClass('disabled');
     }
@@ -45,7 +43,16 @@ $(document).ready(() => {
         initPaypalBraintree('checkout');
       }
   });
+});
 
+onPaymentOptionsReady(() => {
+  initPaypalOption();
+  if ($('[data-braintree-button]').length > 0) {
+    initPaypalBraintree('checkout');
+  }
+});
+
+const initPaypalOption = () => {
   // Insert paypal info block after option name 
   $('.js-payment-option-form').each((i) => {    
     if ($(`#payment-option-${i}-additional-information .payment_module`).hasClass('paypal-braintree')) {
@@ -70,7 +77,7 @@ $(document).ready(() => {
   if (accountSelect) {
     selectOption(accountSelect, accountForm);
   }
-});
+};
 
 const getConfigPopup = () => {
   let placement = 'right',
@@ -136,11 +143,19 @@ const hoverPopup = () => {
 
 
 // Init paypal braintree
+// Identifies the last button initialisation, the callbacks of the previous ones are ignored
+let pbt_init_id = 0;
+
 const initPaypalBraintree = (flow) => {
+  const initId = ++pbt_init_id;
 
   braintree.client.create({
     authorization: paypal_braintree_authorization,
   }, (clientErr, clientInstance) => {
+    if (initId !== pbt_init_id) {
+      return;
+    }
+
     // Stop if there was a problem creating the client.
     // This could happen if there is a network error or if the authorization
     // is invalid.
@@ -153,6 +168,11 @@ const initPaypalBraintree = (flow) => {
     braintree.paypalCheckout.create({
       client: clientInstance,
     }, (paypalCheckoutErr, paypalCheckoutInstance) => {
+      // The button can be removed from the page if the payment options are not available anymore
+      if (initId !== pbt_init_id || $('[data-braintree-button]').length === 0) {
+        return;
+      }
+
       // Stop if there was a problem creating PayPal Checkout.
       // This could happen if there was a network error or if it's incorrectly
       // configured.
@@ -173,7 +193,8 @@ const initPaypalBraintree = (flow) => {
         payment() {
           return paypalCheckoutInstance.createPayment({
             flow,
-            amount: paypal_braintree_amount,
+            // The cart can be changed in the one page checkout without reloading the page
+            amount: $('[data-braintree-button]').data('amount') || paypal_braintree_amount,
             currency: paypal_braintree_currency,
             billingAgreementDescription: '',
             enableShippingAddress: false,
@@ -209,6 +230,7 @@ const BraintreePaypalSubmitPayment = (e) => {
   // Show error message if there are not saving account chosen or a new paypal account is not activated
   if (!$('[data-payment-method-nonce="pbt"]').val() && !$('[data-bt-vaulting-token="pbt"]').val()) {
     $('[data-bt-pp-error-msg]').show().text(empty_nonce);
+    unlockCheckout();
     return false;
   } else {
     // submit payment button

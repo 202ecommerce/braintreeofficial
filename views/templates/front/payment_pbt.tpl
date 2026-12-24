@@ -24,7 +24,7 @@
  *}
 
 {if isset($isSandbox) && $isSandbox}
-	<div class="row">
+	<div>
 		<div class="alert alert-info">
 			{include 'module:braintreeofficial/views/templates/front/_partials/messageSandbox.tpl'}
 		</div>
@@ -67,7 +67,7 @@
 							<div data-bt-vault-info class="bt__hidden bt__mb-4">
 								<p>{l s='Please complete your payment by confirming below' mod='braintreeofficial'}</p>
 							</div>
-							<div data-braintree-button id="braintree-button" class="braintree-button bt__mb-4"></div>
+							<div data-braintree-button data-amount="{$paypal_amount|escape:'htmlall':'UTF-8'}" id="braintree-button" class="braintree-button bt__mb-4"></div>
 						</div>
 					{else}
 						<div class="alert alert-danger">{$init_error}</div>
