@@ -23,16 +23,18 @@
  *  @license http://opensource.org/licenses/osl-3.0.php Open Software License (OSL 3.0)
  */
 
-import {selectOption} from './functions.js'; 
+import {selectOption} from './functions.js';
+import {onPaymentOptionsReady, unlockCheckout} from './checkout.js';
 
-$(document).ready(() => {
-  if ($('#checkout-payment-step').hasClass('js-current-step')) {
-    initBraintreeCard();
-    if (use3dVerification == false) {
-        initBraintreeCvvField();
-    }
+onPaymentOptionsReady(() => {
+  initBraintreeCard();
+  if (use3dVerification == false) {
+    initBraintreeCvvField();
   }
+  styleCardOption();
+});
 
+const styleCardOption = () => {
   $('.js-payment-option-form').each((i) => {
     let index = i+1,   
         option_label = $(`label[for="payment-option-${index}"]`);     
@@ -41,15 +43,17 @@ $(document).ready(() => {
       option_label.find('img').css('width', '100%');
     }    
   });
-});
+}
 
 let bt_hosted_fileds;
 let bt_client_instance;
+// Identifies the last card form initialisation, the callbacks of the previous ones are ignored
+let bt_init_id = 0;
 
 const initBraintreeCvvField = () => {
     let cardSelect = $('[data-bt-vaulting-token="bt"]');
     let cardForm = $('[data-form-cvv-field]');
-    $(document).on('input', '#btCvvField', maxLengthCheck)
+    $(document).off('input', '#btCvvField', maxLengthCheck).on('input', '#btCvvField', maxLengthCheck)
     if (cardSelect.length) {
         toggleCvv(cardSelect, cardForm);
     }
@@ -63,9 +67,25 @@ const maxLengthCheck = (event) => {
 }
 
 const initBraintreeCard = () => {
+  const initId = ++bt_init_id;
+
+  // The form of the previous instance is not in the page anymore
+  if (bt_hosted_fileds) {
+    bt_hosted_fileds.teardown(() => {});
+    bt_hosted_fileds = null;
+  }
+
+  if ($('#card-number').length === 0) {
+    return;
+  }
+
   braintree.client.create({
     authorization,
   }, (clientErr, clientInstance) => {
+    if (initId !== bt_init_id) {
+      return;
+    }
+
     if (clientErr) {
       $('[data-braintree-card-form]').hide();
       $('[data-bt-card-error-msg]').show().text( bt_translations_client);
@@ -109,6 +129,13 @@ const initBraintreeCard = () => {
         },
       },
     }, (hostedFieldsErr, hostedFieldsInstance) => {
+      if (initId !== bt_init_id) {
+        if (hostedFieldsInstance) {
+          hostedFieldsInstance.teardown(() => {});
+        }
+        return;
+      }
+
       if (hostedFieldsErr) {
         $('[data-bt-card-error-msg]').show().text( bt_translations_hosted);
         return;
@@ -233,7 +260,6 @@ const setErrorMsg = (el, field) => {
 const BraintreeSubmitPayment = () => {
     const bt_form = $('[data-braintree-card-form]');
     const vaultToken = $('[data-bt-vaulting-token="bt"]').val(); // use vaulted card
-    const btnConfirmation = $('#payment-confirmation button');
     const cvvField = $('[name = "btCvvField"]');
 
     getOrderInformation(vaultToken).then(
@@ -249,7 +275,7 @@ const BraintreeSubmitPayment = () => {
                 }, (ThreeDSecureerror, threeDSecure) => {
                     if (ThreeDSecureerror) {
                         let popup_message = '';
-                        btnConfirmation.prop('disabled', false);
+                        unlockCheckout();
 
                         switch (ThreeDSecureerror.code) {
                             case 'THREEDS_HTTPS_REQUIRED':
@@ -266,7 +292,7 @@ const BraintreeSubmitPayment = () => {
                         (err, three_d_secure_response) => {
                             let popup_message = '';
                             if (err) {
-                                btnConfirmation.prop('disabled', false);
+                                unlockCheckout();
                                 switch (err.code) {
                                     case 'CLIENT_REQUEST_ERROR':
                                         popup_message =  bt_translations_request_problem;
@@ -279,12 +305,12 @@ const BraintreeSubmitPayment = () => {
                             }
 
                             if (three_d_secure_response.liabilityShifted == false && three_d_secure_response.liabilityShiftPossible == true) {
-                                btnConfirmation.prop('disabled', false);
+                                unlockCheckout();
                                 popup_message = bt_translations_3ds_failed_1;
                                 $('[data-bt-card-error-msg]').show().text(popup_message);
                                 return false;
                             } else if (three_d_secure_response.liabilityShifted == false) {
-                                btnConfirmation.prop('disabled', false);
+                                unlockCheckout();
                                 popup_message = bt_translations_3ds_failed_2;
                                 $('[data-bt-card-error-msg]').show().text(popup_message);
                                 return false;
@@ -301,7 +327,7 @@ const BraintreeSubmitPayment = () => {
                     $('[data-payment-method-nonce="bt"]').val(payload.nonce);
                     $('[data-bt-card-type]').val(payload.details.cardType);
                 } else if (vaultToken && (cvvField.length == 0 || cvvField.val() == '')) {
-                    btnConfirmation.prop('disabled', false);
+                    unlockCheckout();
                     $('[data-bt-cvv-error-msg]').show().text(bt_translations_cvv);
                     return false;
                 }
@@ -311,11 +337,11 @@ const BraintreeSubmitPayment = () => {
 
         },
         errroMessage => {
-            btnConfirmation.prop('disabled', false);
+            unlockCheckout();
             $('[data-bt-card-error-msg]').show().text(errroMessage);
         }
     ).catch(error => {
-        btnConfirmation.prop('disabled', false);
+        unlockCheckout();
         console.log(error);
     });
 
@@ -339,6 +365,8 @@ function getOrderInformation(vaultToken) {
                     if (vaultToken) {
                         response["orderInformation"]["nonce"] = $('[data-bt-vaulting-token="bt"] option:checked').data('nonce');
                         resolve(response);
+                    } else if (!bt_hosted_fileds) {
+                        reject(bt_translations_hosted);
                     } else {
                         bt_hosted_fileds.tokenize((tokenizeErr, payload) => {
                             if (tokenizeErr) {
@@ -359,6 +387,9 @@ function getOrderInformation(vaultToken) {
                                             popup_message =  bt_translations_tkn_failed;
                                     }
                                     reject(popup_message);
+                                } else {
+                                    // The errors are already displayed under the fields
+                                    unlockCheckout();
                                 }
                             } else {
                                 response["orderInformation"]["nonce"] = payload.nonce;

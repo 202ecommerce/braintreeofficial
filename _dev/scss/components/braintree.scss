@@ -96,3 +96,28 @@
 		background-position: 0 -133px;
 	}
 }
+
+// Do not depend on the theme: Bootstrap 5 (Hummingbird) has no .form-group margin
+// and no column padding outside of its own .row
+.braintree-card {
+  .form-group {
+    margin-bottom: 1rem;
+  }
+
+  .bt__form-row > .form-group {
+    box-sizing: border-box;
+    flex: 0 0 100%;
+    max-width: 100%;
+    padding-left: 15px;
+    padding-right: 15px;
+
+    @media (min-width: 768px) {
+      flex-basis: 50%;
+      max-width: 50%;
+    }
+  }
+
+  .bt__form-label .text-muted {
+    margin-left: 0.25rem;
+  }
+}
